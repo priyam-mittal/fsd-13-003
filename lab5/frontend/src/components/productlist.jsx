@@ -1,51 +1,79 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import Product from "./product";
+
+const fetchProducts = async (signal) => {
+  const resp = await fetch("https://dummyjson.com/products", { signal });
+  if (!resp.ok) {
+    throw new Error(`Unable to fetch products (status ${resp.status})`);
+  }
+  const data = await resp.json();
+  return Array.isArray(data.products) ? data.products : [];
+};
 
 const ProductList = () => {
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [mProducts, setMProducts] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
-  const fetchProducts = async () => {
-    setLoading(true);
-    setError(null);
-
+  const loadData = useCallback(async (signal) => {
+    setIsLoading(true);
+    setErrorMsg("");
     try {
-      const resp = await fetch("https://dummyjson.com/products");
-      if (!resp.ok) {
-        throw new Error(`Unable to fetch products (status ${resp.status})`);
+      const products = await fetchProducts(signal);
+      if (!signal?.aborted) {
+        setMProducts(products);
       }
-      const data = await resp.json();
-      setProducts(data.products ?? []);
-      console.log(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+    } catch (error) {
+      if (error.name !== "AbortError" && !signal?.aborted) {
+        console.error("Error fetching products:", error);
+        setErrorMsg(error.message || "Failed to load products.");
+      }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setIsLoading(false);
+      }
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadData(controller.signal);
+    return () => controller.abort();
+  }, [loadData]);
 
   return (
-    <div className="space-y-4">
-      <button
-        type="button"
-        onClick={fetchProducts}
-        disabled={loading}
-        className="cursor-pointer rounded-lg bg-blue-500 px-5 py-2.5 font-medium text-white shadow-sm transition hover:bg-blue-600 focus:ring-2 focus:ring-blue-400 focus:ring-offset-2 focus:outline-none active:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {loading ? "Loading..." : "Load Products"}
-      </button>
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      {/* Top Bar: Heading */}
+      <div className="mb-8 flex items-center justify-between">
+        <h1 className="text-2xl font-bold text-gray-800">
+          Products Found :{" "}
+          <span className="text-indigo-600">{mProducts.length}</span>
+        </h1>
+      </div>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
-
-      {products.length > 0 && (
-        <ul className="list-disc pl-5 text-sm">
-          {products.map((product) => (
-            <li key={product.id}>
-              {product.title} — ${product.price}
-            </li>
-          ))}
-        </ul>
+      {/* Loading State */}
+      {isLoading && (
+        <p className="mb-6 text-sm text-gray-500">Loading products...</p>
       )}
+
+      {/* Error State */}
+      {errorMsg && (
+        <div
+          role="alert"
+          className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          {errorMsg}
+        </div>
+      )}
+
+      {/* Products Grid */}
+      <ul className="grid grid-cols-1 justify-items-center gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+        {mProducts.map((item) => (
+          <li key={item.id} className="flex w-full justify-center">
+            <Product {...item} />
+          </li>
+        ))}
+      </ul>
     </div>
   );
 };
